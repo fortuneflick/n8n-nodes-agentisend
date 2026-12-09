@@ -1,0 +1,151 @@
+{
+  "name": "Send a confirmation email for every n8n form submission with AgentiSend",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Send a confirmation email when someone submits a form\n\nSomeone fills in the n8n form; they get a confirmation email within seconds, and the address is saved as a contact.\n\n**Before you start**\n1. Install the community node **n8n-nodes-agentisend** (Settings \u2192 Community nodes).\n2. Create an API key in the AgentiSend console (API keys) and add it as an **AgentiSend account** credential.\n3. Verify your sending domain in AgentiSend and change the **From** address to an address on that domain.\n\nTo test without delivering real mail, send to **delivered@simulator.agentisend.com** (or bounced@ / complained@ to see those outcomes).\n\n**Customize**\n- Edit the form fields in **On form submission**.\n- Edit the subject and body in **Send confirmation email**.\n- The idempotency key stops a double submit from sending twice.",
+        "height": 560,
+        "width": 440
+      },
+      "id": "636299e9-a9de-5e6e-8361-4b21164fa9ff",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Request a callback",
+        "formDescription": "Leave your details and we will get back to you within one business day.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Message",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks. Check your inbox for a confirmation."
+            }
+          }
+        }
+      },
+      "id": "505abd57-f7c6-5ba1-8d43-df85150b5ae2",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5c2b4d06-0a3a-5538-b2bc-2b1e1a38b44a"
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "from": "Your Company <hello@yourdomain.com>",
+        "to": "={{ $json.Email }}",
+        "subject": "We got your request, {{ $json.Name }}",
+        "html": "=<p>Hi {{ $json.Name }},</p><p>Thanks for getting in touch. We received your request and will reply within one business day.</p><p>Your message:</p><blockquote>{{ $json.Message || '(no message)' }}</blockquote><p>The Your Company team</p>",
+        "text": "=Hi {{ $json.Name }},\n\nThanks for getting in touch. We received your request and will reply within one business day.\n\nYour message:\n{{ $json.Message || '(no message)' }}\n\nThe Your Company team",
+        "additionalFields": {
+          "idempotencyKey": "=form-{{ $json.Email }}-{{ $json.submittedAt }}",
+          "tags": {
+            "tag": [
+              {
+                "name": "source",
+                "value": "n8n-form"
+              }
+            ]
+          }
+        }
+      },
+      "id": "0b8bcf99-bee4-5cf6-8fd7-2a2eec1712a5",
+      "name": "Send confirmation email",
+      "type": "n8n-nodes-agentisend.agentiSend",
+      "typeVersion": 1,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "create",
+        "email": "={{ $('On form submission').item.json.Email }}",
+        "additionalFields": {
+          "first_name": "={{ $('On form submission').item.json.Name.split(' ')[0] }}",
+          "consentSource": "n8n callback form"
+        }
+      },
+      "id": "92f2af1c-555b-5fab-ae21-bf7059b8c1ea",
+      "name": "Save as contact",
+      "type": "n8n-nodes-agentisend.agentiSend",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Send confirmation email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send confirmation email": {
+      "main": [
+        [
+          {
+            "node": "Save as contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -1,0 +1,201 @@
+{
+  "name": "Email a receipt for every successful Stripe payment with AgentiSend",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Email a receipt when a Stripe payment succeeds\n\nWhen Stripe reports a successful payment, the customer gets a short receipt with the amount, currency and Stripe's hosted receipt link.\n\n**Before you start**\n1. Install the community node **n8n-nodes-agentisend** (Settings \u2192 Community nodes).\n2. Create an API key in the AgentiSend console (API keys) and add it as an **AgentiSend account** credential.\n3. Verify your sending domain in AgentiSend and change the **From** address to an address on that domain.\n\nTo test without delivering real mail, send to **delivered@simulator.agentisend.com** (or bounced@ / complained@ to see those outcomes).\n4. Add a **Stripe** credential (a restricted key with read access to charges and webhook write is enough). n8n registers the Stripe webhook for you when you activate the workflow.\n\n**Why the idempotency key?** Stripe can deliver the same event more than once. The key is the charge id, so a retried event never sends a second receipt.",
+        "height": 600,
+        "width": 440
+      },
+      "id": "7767c016-b30e-54f0-86d2-dbb492399420",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "charge.succeeded"
+        ]
+      },
+      "id": "ba58d39d-eb69-515b-a8be-8a6764b2f706",
+      "name": "Stripe payment succeeded",
+      "type": "n8n-nodes-base.stripeTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "stripeApi": {
+          "id": "",
+          "name": "Stripe account"
+        }
+      },
+      "webhookId": "c2378310-923b-5777-a07d-694286129e69"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2d9e0ca4-be18-59b4-be98-3e2cdde514ff",
+              "name": "email",
+              "value": "={{ $json.data.object.billing_details.email || $json.data.object.receipt_email }}",
+              "type": "string"
+            },
+            {
+              "id": "66e81261-3940-5c2c-9724-625cf5f545bb",
+              "name": "name",
+              "value": "={{ $json.data.object.billing_details.name || 'there' }}",
+              "type": "string"
+            },
+            {
+              "id": "4cdad380-f67a-505b-963f-e200088b0d9b",
+              "name": "amount",
+              "value": "={{ ($json.data.object.amount / 100).toFixed(2) + ' ' + $json.data.object.currency.toUpperCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "5fd37463-9d05-54e2-8e6b-6aa1f73ee795",
+              "name": "receiptUrl",
+              "value": "={{ $json.data.object.receipt_url }}",
+              "type": "string"
+            },
+            {
+              "id": "012c16f1-ee88-5c0b-bd17-49376011d7e7",
+              "name": "chargeId",
+              "value": "={{ $json.data.object.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7b1ba828-c5fc-5bda-98e0-f20a0b2ed2c7",
+      "name": "Format receipt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cb9c7ce1-af5d-58f9-b630-42af769a5f80",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3d5e8c21-fb34-5bdc-b5c7-bfd75f891244",
+      "name": "Has an email address?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "from": "Your Company <hello@yourdomain.com>",
+        "to": "={{ $json.email }}",
+        "subject": "=Your receipt for {{ $json.amount }}",
+        "html": "=<p>Hi {{ $json.name }},</p><p>We received your payment of <strong>{{ $json.amount }}</strong>. Thank you.</p><p><a href=\"{{ $json.receiptUrl }}\">View your receipt</a></p><p>Reference: {{ $json.chargeId }}</p>",
+        "text": "=Hi {{ $json.name }},\n\nWe received your payment of {{ $json.amount }}. Thank you.\n\nView your receipt: {{ $json.receiptUrl }}\nReference: {{ $json.chargeId }}",
+        "additionalFields": {
+          "idempotencyKey": "=receipt-{{ $json.chargeId }}",
+          "tags": {
+            "tag": [
+              {
+                "name": "type",
+                "value": "receipt"
+              }
+            ]
+          }
+        }
+      },
+      "id": "b6b68cce-6a28-5c1e-a8d0-68696663300c",
+      "name": "Send receipt",
+      "type": "n8n-nodes-agentisend.agentiSend",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -20
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Stripe payment succeeded": {
+      "main": [
+        [
+          {
+            "node": "Format receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format receipt": {
+      "main": [
+        [
+          {
+            "node": "Has an email address?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has an email address?": {
+      "main": [
+        [
+          {
+            "node": "Send receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

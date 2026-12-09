@@ -1,0 +1,195 @@
+{
+  "name": "Log AgentiSend email bounces and spam complaints to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Log bounces and spam complaints to Google Sheets\n\nEvery bounce or spam complaint AgentiSend reports is added as a row, with a plain-language reason, so you can fix the address in your CRM or stop mailing it.\n\n**Before you start**\n1. Install the community node **n8n-nodes-agentisend** (Settings \u2192 Community nodes).\n2. Create an API key in the AgentiSend console (API keys) and add it as an **AgentiSend account** credential.\n3. Verify your sending domain in AgentiSend and change the **From** address to an address on that domain.\n\nTo test without delivering real mail, send to **delivered@simulator.agentisend.com** (or bounced@ / complained@ to see those outcomes).\n4. Add a **Google Sheets** credential and a sheet with the columns: date, event, email, permanent, reason, email_id. Pick it in **Add row**.\n5. Activate the workflow. The trigger registers its own AgentiSend webhook (public https URL needed) and checks every request's signature.\n\nAgentiSend already stops sending to these addresses (suppression list); the sheet is your record.",
+        "height": 640,
+        "width": 440
+      },
+      "id": "d065b12b-14a3-59e2-aa0b-7cc4fa5625b6",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "email.bounced",
+          "email.complained"
+        ]
+      },
+      "id": "11023bc7-205d-533f-88d8-41b45c4a34ec",
+      "name": "Bounce or complaint",
+      "type": "n8n-nodes-agentisend.agentiSendTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      },
+      "webhookId": "055b0342-3597-5617-8537-465f8cf778cb"
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "explain",
+        "emailId": "={{ $json.data.email_id }}"
+      },
+      "id": "214c196d-d6aa-5c93-8d37-bcd63c59b179",
+      "name": "Explain what happened",
+      "type": "n8n-nodes-agentisend.agentiSend",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f0fa9013-8435-5c67-a89f-82e7117e6b5b",
+              "name": "date",
+              "value": "={{ $('Bounce or complaint').item.json.occurred_at }}",
+              "type": "string"
+            },
+            {
+              "id": "d97b3382-2c39-5872-bea8-bee5e87903f8",
+              "name": "event",
+              "value": "={{ $('Bounce or complaint').item.json.type }}",
+              "type": "string"
+            },
+            {
+              "id": "78604a88-9e17-530e-9746-4ced5d451290",
+              "name": "email",
+              "value": "={{ [].concat($('Bounce or complaint').item.json.data.recipients || []).join(', ') }}",
+              "type": "string"
+            },
+            {
+              "id": "bee9862c-b668-589a-9a70-ec57c7d3a502",
+              "name": "permanent",
+              "value": "={{ $('Bounce or complaint').item.json.data.permanent ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "29a2a1fe-a61e-56f1-a1c2-20f086462ba9",
+              "name": "reason",
+              "value": "={{ $json.what_happened }}",
+              "type": "string"
+            },
+            {
+              "id": "812f076a-8f4a-5369-9539-22aaa34a481b",
+              "name": "email_id",
+              "value": "={{ $('Bounce or complaint').item.json.data.email_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "87039f2c-5a9a-5b5e-81a6-8c98aad2ab89",
+      "name": "Shape row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "cbf02141-e85f-5f0d-abc8-2a03e3e2228e",
+      "name": "Add row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Bounce or complaint": {
+      "main": [
+        [
+          {
+            "node": "Explain what happened",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explain what happened": {
+      "main": [
+        [
+          {
+            "node": "Shape row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape row": {
+      "main": [
+        [
+          {
+            "node": "Add row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

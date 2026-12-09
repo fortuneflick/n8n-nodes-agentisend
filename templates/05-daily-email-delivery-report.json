@@ -1,0 +1,147 @@
+{
+  "name": "Email yourself a daily delivery report with bounce and complaint rates from AgentiSend",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily email delivery report, sent to you\n\nEvery morning at 8:00 this counts yesterday's emails by status (delivered, bounced, complained, ...) and emails you a short summary with the bounce and complaint rates.\n\n**Before you start**\n1. Install the community node **n8n-nodes-agentisend** (Settings \u2192 Community nodes).\n2. Create an API key in the AgentiSend console (API keys) and add it as an **AgentiSend account** credential.\n3. Verify your sending domain in AgentiSend and change the **From** address to an address on that domain.\n\nTo test without delivering real mail, send to **delivered@simulator.agentisend.com** (or bounced@ / complained@ to see those outcomes).\n4. Change **To** in **Email the report** to your own address.\n\nChange the hour in **Every day at 8:00**. The time zone is the workflow's (Workflow settings).",
+        "height": 560,
+        "width": 440
+      },
+      "id": "0a5305c2-f0f5-504d-9fed-6c2b89d210e1",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "e99a1fca-afcc-5282-b8ad-6811a5f8ca47",
+      "name": "Every day at 8:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "since": "={{ $now.minus({ days: 1 }).toISO() }}"
+        }
+      },
+      "id": "270cb7b0-b901-511b-9b3a-e4dd296d9372",
+      "name": "Emails from the last 24 hours",
+      "type": "n8n-nodes-agentisend.agentiSend",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const counts = {};\nfor (const item of $input.all()) {\n  const s = item.json.status || item.json.last_event || 'unknown';\n  counts[s] = (counts[s] || 0) + 1;\n}\nconst total = Object.values(counts).reduce((a, b) => a + b, 0);\nconst pct = (n) => total ? ((100 * (n || 0)) / total).toFixed(2) + '%' : '0%';\nconst rows = Object.entries(counts).sort((a, b) => b[1] - a[1]);\nreturn [{ json: {\n  total,\n  bounceRate: pct(counts.bounced),\n  complaintRate: pct(counts.complained),\n  text: rows.map(([s, n]) => `${s}: ${n}`).join('\\n') || 'No emails in the last 24 hours.',\n  html: rows.length ? '<table>' + rows.map(([s, n]) => `<tr><td>${s}</td><td align=\"right\">${n}</td></tr>`).join('') + '</table>' : '<p>No emails in the last 24 hours.</p>',\n} }];"
+      },
+      "id": "3b7c311a-cde5-5ba8-b30d-4fc4f377e73c",
+      "name": "Count by status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "from": "Your Company <hello@yourdomain.com>",
+        "to": "you@yourdomain.com",
+        "subject": "=Email report: {{ $json.total }} sent, {{ $json.bounceRate }} bounced",
+        "html": "=<p>Last 24 hours: <strong>{{ $json.total }}</strong> emails. Bounce rate {{ $json.bounceRate }}, complaint rate {{ $json.complaintRate }}.</p>{{ $json.html }}",
+        "text": "=Last 24 hours: {{ $json.total }} emails. Bounce rate {{ $json.bounceRate }}, complaint rate {{ $json.complaintRate }}.\n\n{{ $json.text }}",
+        "additionalFields": {
+          "idempotencyKey": "=daily-report-{{ $now.toFormat('yyyy-MM-dd') }}"
+        }
+      },
+      "id": "f3adbd30-10e2-526c-ad0b-0ff2d3a05119",
+      "name": "Email the report",
+      "type": "n8n-nodes-agentisend.agentiSend",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day at 8:00": {
+      "main": [
+        [
+          {
+            "node": "Emails from the last 24 hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emails from the last 24 hours": {
+      "main": [
+        [
+          {
+            "node": "Count by status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count by status": {
+      "main": [
+        [
+          {
+            "node": "Email the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

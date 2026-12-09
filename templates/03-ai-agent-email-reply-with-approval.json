@@ -1,0 +1,250 @@
+{
+  "name": "Draft replies to inbound email with an AI Agent and send them through AgentiSend after human approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI drafts a reply to inbound email; a person approves before it is sent\n\nWhen mail arrives at one of your AgentiSend receiving addresses, an AI Agent drafts a reply. Nothing goes out until a person opens the approval form, edits the draft if needed, and picks **Send**.\n\n**Before you start**\n1. Install the community node **n8n-nodes-agentisend** (Settings \u2192 Community nodes).\n2. Create an API key in the AgentiSend console (API keys) and add it as an **AgentiSend account** credential.\n3. Verify your sending domain in AgentiSend and change the **From** address to an address on that domain.\n\nTo test without delivering real mail, send to **delivered@simulator.agentisend.com** (or bounced@ / complained@ to see those outcomes).\n4. Set up receiving in AgentiSend (Domains \u2192 Receiving) so **Email Received** fires. The workflow URL must be public https (n8n cloud, or a tunnel for self-hosted).\n5. Add an **OpenAI** credential, or swap the chat model for any other.\n\n**Approval:** the **Wait for approval** node pauses the run. Share its form link (shown in the execution) with whoever approves; the run continues when they submit.",
+        "height": 680,
+        "width": 460
+      },
+      "id": "467818e1-5da8-5a59-b2e6-3ce8b1ebfa85",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "email.received"
+        ]
+      },
+      "id": "83be0254-0de7-5295-8faf-5c990db70f73",
+      "name": "Email received",
+      "type": "n8n-nodes-agentisend.agentiSendTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      },
+      "webhookId": "2d50e4fa-a74b-5d4a-92b4-efc6d667c999"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a reply to this customer email. Be brief, friendly and factual. Do not promise refunds, dates or anything you cannot know. Return only the reply body, no subject line.\n\nFrom: {{ $json.data.from }}\nSubject: {{ $json.data.subject }}\n\n{{ $json.data.extracted_text || '(the email had no readable text)' }}",
+        "options": {
+          "systemMessage": "You are a support assistant for Your Company. If the email needs information you do not have, say a teammate will follow up."
+        }
+      },
+      "id": "5eb807ea-125d-52fc-b23f-190eba310fea",
+      "name": "Draft reply",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "id": "e21dfd74-f08c-513a-ba26-6655f86321b2",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        220
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Approve AI reply",
+        "formDescription": "=Reply to {{ $('Email received').item.json.data.from }} about \"{{ $('Email received').item.json.data.subject }}\". Edit the draft below, then choose Send or Discard.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Reply",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "defaultValue": "={{ $json.output }}"
+            },
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Send"
+                  },
+                  {
+                    "option": "Discard"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "08591d23-3c22-5318-acc8-09caa2e60b15",
+      "name": "Wait for approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        0
+      ],
+      "webhookId": "a2bd1bd4-9f99-5579-b439-c0961d4a44b0"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6c496512-befb-5286-90b7-11831424805c",
+              "leftValue": "={{ $json.Decision }}",
+              "rightValue": "Send",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "53746639-6f7e-57aa-ad8d-15745fde75c0",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "from": "Your Company <hello@yourdomain.com>",
+        "to": "={{ $('Email received').item.json.data.from }}",
+        "subject": "=Re: {{ $('Email received').item.json.data.subject }}",
+        "html": "={{ $json.Reply.split('\\n').map(l => '<p>' + l + '</p>').join('') }}",
+        "text": "={{ $json.Reply }}",
+        "additionalFields": {
+          "idempotencyKey": "=reply-{{ $('Email received').item.json.data.email_id }}"
+        }
+      },
+      "id": "c157ee55-a64b-5f3c-b6b1-63fb72a2c951",
+      "name": "Send approved reply",
+      "type": "n8n-nodes-agentisend.agentiSend",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -20
+      ],
+      "credentials": {
+        "agentiSendApi": {
+          "id": "",
+          "name": "AgentiSend account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Email received": {
+      "main": [
+        [
+          {
+            "node": "Draft reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft reply": {
+      "main": [
+        [
+          {
+            "node": "Wait for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send approved reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
